@@ -1,0 +1,272 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import CircularProgress from '@mui/material/CircularProgress';
+import Box from '@mui/material/Box';
+import AddPhotoAlternateOutlined from '@mui/icons-material/AddPhotoAlternateOutlined';
+import jwt from "jsonwebtoken";
+import EditBar from '@/components/editBar/EditBar';
+import Location from '@/components/location/Location';
+import { useParams } from "next/navigation";
+import Link from 'next/link';
+
+
+export default function ProfileUpdateForm() {
+    const { id } = useParams();
+    const [loading, setLoading] = useState(true);
+    const [freelancerData, setFreelancerData] = useState({
+        name: "",
+        email: "",
+        profilePhoto: null,
+        city: "",
+        address: "",
+        aboutYourself: "",
+    });
+    const [selectedFile, setSelectedFile] = useState(null);
+    const [uploading, setUploading] = useState(false);
+    const [localUser, setLocalUser] = useState(null);
+    const [place, setPlace] = useState('');
+    const [readyToSubmit, setReadyToSubmit] = useState(false); // New state to track readiness
+
+    const getFreelancerData = async () => {
+        if (localUser) {
+            const response = await fetch(`/api/freelancer/${id}`, {
+                method: "GET",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+            });
+            const data = await response.json();
+            setFreelancerData(data);
+            setPlace(data.city);
+        }
+    };
+
+    useEffect(() => {
+        getFreelancerData();
+    }, [localUser]);
+
+    useEffect(() => {
+        const token = localStorage.getItem("adminToken");
+        if (token) {
+            const decodedUser = jwt.decode(token);
+            setLocalUser(decodedUser);
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        setLoading(false);
+    }, [freelancerData]);
+
+    useEffect(() => {
+        // Update freelancerData.city when place changes
+        setFreelancerData((prevState) => ({
+            ...prevState,
+            city: place,
+        }));
+    }, [place]);
+
+    useEffect(() => {
+        // Enable submission only if city is updated
+        if (freelancerData.city === place) {
+            setReadyToSubmit(true);
+        }
+    }, [freelancerData.city, place]);
+
+    const handleInputChange = (e) => {
+        const { name, value } = e.target;
+        setFreelancerData((prevState) => ({
+            ...prevState,
+            [name]: value,
+        }));
+    };
+
+    const handleFileChange = (e) => {
+        setSelectedFile(e.target.files[0]);
+    };
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+
+        if (!readyToSubmit) {
+            alert("City is not updated yet. Please wait.");
+            return;
+        }
+
+        if (!freelancerData.name || !freelancerData.email || !freelancerData.city || !freelancerData.address || !freelancerData.aboutYourself) {
+            alert("Please fill out all required fields.");
+            return;
+        }
+
+        setUploading(true);
+
+        let profilePhotoUrl = freelancerData.profilePhoto;
+
+        // If new file is selected, upload to Cloudinary
+        if (selectedFile) {
+            const formData = new FormData();
+            formData.append("file", selectedFile);
+            formData.append("upload_preset", "social");
+            formData.append("cloud_name", "hritiksarraf");
+
+            const imgResponse = await fetch("https://api.cloudinary.com/v1_1/hritiksarraf/image/upload", {
+                method: "POST",
+                body: formData,
+            });
+
+            if (imgResponse.ok) {
+                const imgResult = await imgResponse.json();
+                profilePhotoUrl = imgResult.url;
+            } else {
+                setUploading(false);
+                alert("Image upload failed");
+                return;
+            }
+        }
+
+        // Post the updated freelancer profile data
+        const response = await fetch('/api/edit/profile', {
+            method: 'POST',
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                ...freelancerData,
+                profilePhoto: profilePhotoUrl,
+                id
+            }),
+        });
+
+        if (response.ok) {
+            alert("Profile updated successfully");
+            setSelectedFile(null); // Clear the selected file after successful upload
+        } else {
+            alert("Failed to update profile");
+        }
+
+        setUploading(false);
+    };
+
+    
+
+    if (loading) {
+        return (
+            <Box sx={{ display: 'flex' }}>
+                <div className="flex items-center justify-center min-h-screen mx-auto">
+                    <CircularProgress color="inherit" size="8rem" />
+                </div>
+            </Box>
+        );
+    }
+
+    return (
+        <div className='min-h-75vh]  overflow-x-hidden'>
+            <div className='flex justify-center' >
+                <div className='flex text-black md:w-[50vw] w-[90vw]   justify-center gap-10 font-bold rounded-xl shadow-xl  border border-yellow-500 py-2 '>
+                    <Link href={`/freelancers/${id}/edit/gallery`} className='bg-yellow-500 mb-3 underline-offset-1 text-white px-4 rounded-xl py-2' >Gallery</Link>
+                    <Link href={`/freelancers/${id}/edit/profile`} className='bg-yellow-500 mb-3 underline-offset-1 text-white px-4 rounded-xl py-2' >Profile</Link>
+                    <Link href={`/freelancers/${id}/edit/service`} className='bg-yellow-500 mb-3 underline-offset-1 text-white px-4 rounded-xl py-2' >Service</Link>
+                    <Link href={`/freelancers/${id}/edit/calender`} className='bg-yellow-500 mb-3 underline-offset-1 text-white px-4 rounded-xl py-2' >Calander</Link>
+                </div>
+            </div>
+            <div className="min-h-screen flex justify-center items-center p-10">
+                <form className="w-full max-w-lg p-8 rounded-lg shadow-lg bg-blue-100" onSubmit={handleSubmit}>
+                    <h2 className="text-2xl font-bold mb-6">Edit Profile</h2>
+
+                    <div className="mb-4">
+                        <label className="block text-sm font-bold mb-2">Name</label>
+                        <input
+                            type="text"
+                            name="name"
+                            value={freelancerData.name}
+                            onChange={handleInputChange}
+                            className="w-full border border-gray-300 p-2 rounded-lg"
+                            required
+                        />
+                    </div>
+
+                    <div className="mb-4">
+                        <label className="block text-sm font-bold mb-2">Email</label>
+                        <input
+                            type="email"
+                            name="email"
+                            value={freelancerData.email}
+                            onChange={handleInputChange}
+                            className="w-full border border-gray-300 p-2 rounded-lg"
+                            required
+                        />
+                    </div>
+
+                    <div className="mb-4">
+                        <p className="block text-sm font-semibold mb-2 text-gray-700">City</p>
+                        <div className="w-full border rounded-xl py-1">
+                            <Location onSelectLocation={setPlace} />
+                        </div>
+                    </div>
+
+                    <div className="mb-4">
+                        <label className="block text-sm font-bold mb-2">Address</label>
+                        <input
+                            type="text"
+                            name="address"
+                            value={freelancerData.address}
+                            onChange={handleInputChange}
+                            className="w-full border border-gray-300 p-2 rounded-lg"
+                            required
+                        />
+                    </div>
+
+                    <div className="mb-4">
+                        <label className="block text-sm font-bold mb-2">About Yourself</label>
+                        <textarea
+                            name="aboutYourself"
+                            value={freelancerData.aboutYourself}
+                            onChange={handleInputChange}
+                            className="w-full border border-gray-300 p-2 rounded-lg"
+                            required
+                        />
+                    </div>
+
+                    <div className="mb-4">
+                        <label className="block text-sm font-bold mb-2">Profile Photo</label>
+                        <div className="flex items-center">
+                            {selectedFile ? (
+                                <img
+                                    src={URL.createObjectURL(selectedFile)}
+                                    alt="Selected"
+                                    width={100}
+                                    height={100}
+                                    className="object-cover rounded-lg"
+                                />
+                            ) : freelancerData.profilePhoto ? (
+                                <img
+                                    src={freelancerData.profilePhoto}
+                                    alt="Profile"
+                                    width={100}
+                                    height={100}
+                                    className="object-cover rounded-lg"
+                                />
+                            ) : (
+                                <AddPhotoAlternateOutlined sx={{ fontSize: "50px", color: "black" }} />
+                            )}
+                            <input
+                                type="file"
+                                onChange={handleFileChange}
+                                className="ml-4"
+                            />
+                        </div>
+                    </div>
+
+                    <button
+                        type="submit"
+                        disabled={uploading || !readyToSubmit}
+                        className="w-full bg-blue-500 text-white py-2 rounded-lg"
+                    >
+                        {uploading ? "Updating..." : "Update Profile"}
+                    </button>
+                </form>
+            </div>
+        </div>
+    );
+}
